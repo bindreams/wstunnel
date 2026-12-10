@@ -64,7 +64,7 @@ jobs:
       # mutually exclusive crypto providers of jsonwebtoken, and the tests then panic at runtime.
       # Each provider gets its own run instead, as they are compiled in, never side by side.
       - name: Test with aws-lc-rs
-        run: cargo nextest run --locked ${{ matrix.test-filter }}
+        run: cargo nextest run --locked --no-fail-fast ${{ matrix.test-filter }}
 
       # What the armv7, armv6, freebsd and windows-x86 builds ship with.
       - name: Test with ring
