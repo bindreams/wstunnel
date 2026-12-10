@@ -20,8 +20,12 @@ jobs:
   # Runs alongside the build matrix, so a formatting or test failure is reported without
   # waiting on the cross-compilation of every platform.
   check:
-    name: Check - format, lint & tests
-    runs-on: ubuntu-24.04
+    name: Check - format, lint & tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
     steps:
       - name: Checkout Git repo
         uses: actions/checkout@v4
@@ -41,22 +45,27 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Check Rust formatting
+        if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
 
       - name: Check TOML formatting
+        if: ${{ !cancelled() }}
         run: taplo fmt --check
 
       - name: Lint
+        if: ${{ !cancelled() }}
         run: cargo clippy --all --all-features --locked -- -D warnings
 
       # Not --all-features: it turns on both `aws-lc-rs` and `ring`, which forward the two
       # mutually exclusive crypto providers of jsonwebtoken, and the tests then panic at runtime.
       # Each provider gets its own run instead, as they are compiled in, never side by side.
       - name: Test with aws-lc-rs
+        if: ${{ !cancelled() }}
         run: cargo nextest run --locked
 
       # What the armv7, armv6, freebsd and windows-x86 builds ship with.
       - name: Test with ring
+        if: ${{ !cancelled() }}
         run: cargo nextest run --locked --no-default-features --features ring
 
   build:
