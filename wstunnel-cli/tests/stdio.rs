@@ -4,14 +4,16 @@ use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{LazyLock, mpsc};
 use std::thread;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
 
-const WSTUNNEL: &str = env!("CARGO_BIN_EXE_wstunnel");
+/// The wstunnel under test: `WSTUNNEL_BIN` if set, so that a build can test the very binary it ships.
+static WSTUNNEL: LazyLock<String> =
+    LazyLock::new(|| std::env::var("WSTUNNEL_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_wstunnel").to_owned()));
 /// Failure bound on each wait for wstunnel.
 const BOUND: Duration = Duration::from_secs(15);
 
@@ -28,7 +30,7 @@ async fn a_lone_0x03_byte_on_stdin_is_forwarded() {
     // ssh's encrypted stream can put any byte alone in a read, 0x03 included.
     let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut server = KillOnDrop(
-        Command::new(WSTUNNEL)
+        Command::new(&*WSTUNNEL)
             .args(["server", "--no-color", "--log-lvl", "INFO", "ws://127.0.0.1:0"])
             .stdout(Stdio::piped())
             .spawn()
@@ -51,7 +53,7 @@ async fn a_lone_0x03_byte_on_stdin_is_forwarded() {
     thread::spawn(move || log.for_each(drop));
 
     let local = format!("stdio://{}", target.local_addr().unwrap());
-    let mut client = tokio::process::Command::new(WSTUNNEL)
+    let mut client = tokio::process::Command::new(&*WSTUNNEL)
         .args(["client", "-L", &local, &format!("ws://127.0.0.1:{port}")])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -86,7 +88,7 @@ fn ctrl_c_stops(mut cmd: CommandBuilder) {
     unsafe {
         windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 0);
     }
-    cmd.cwd(Path::new(WSTUNNEL).parent().unwrap());
+    cmd.cwd(Path::new(&*WSTUNNEL).parent().unwrap());
     let pty = native_pty_system()
         .openpty(PtySize {
             rows: 24,
@@ -143,7 +145,7 @@ fn client_args(server: &std::net::TcpListener) -> String {
 #[test]
 fn ctrl_c_stops_wstunnel_reading_the_console() {
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let mut cmd = CommandBuilder::new(WSTUNNEL);
+    let mut cmd = CommandBuilder::new(&*WSTUNNEL);
     cmd.args(client_args(&server).split(' '));
     ctrl_c_stops(cmd);
 }
